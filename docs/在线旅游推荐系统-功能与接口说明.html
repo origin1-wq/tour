@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>在线旅游推荐系统 — 功能与接口说明</title>
+  <style>
+    body { font-family: "Microsoft YaHei", SimSun, sans-serif; line-height: 1.6; max-width: 900px; margin: 2em auto; padding: 0 1.5em; color: #222; }
+    h1 { font-size: 22pt; border-bottom: 2px solid #333; padding-bottom: 0.3em; }
+    h2 { font-size: 16pt; margin-top: 1.8em; color: #1a365d; }
+    h3 { font-size: 13pt; margin-top: 1.2em; }
+    table { width: 100%; border-collapse: collapse; margin: 0.8em 0 1.2em; font-size: 10.5pt; }
+    th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f0f4f8; }
+    .muted { color: #555; font-size: 10pt; }
+    .path { font-family: Consolas, monospace; font-size: 10pt; }
+    ul { margin: 0.4em 0; padding-left: 1.4em; }
+    .note { background: #f8fafc; border-left: 4px solid #3b82f6; padding: 10px 14px; margin: 1em 0; }
+  </style>
+</head>
+<body>
+
+<h1>在线旅游推荐系统 — 功能与接口说明</h1>
+<p class="muted">文档说明：本文档按业务模块梳理系统功能，并细化到每个 HTTP 接口的作用、权限与行为。后端基础路径为 <span class="path">/api</span>（实际部署时可能带网关前缀）。除特别说明外，需登录的接口应在请求头携带 <span class="path">Authorization: Bearer &lt;JWT&gt;</span>。</p>
+<p class="muted">在 Microsoft Word 中打开本文件后，可使用「文件 → 另存为」选择格式 <strong>Word 文档 (*.docx)</strong> 得到 Word 版文件。</p>
+
+<h2>一、系统角色与整体功能</h2>
+<ul>
+  <li><strong>普通用户（USER）</strong>：浏览/搜索上架产品、下单与模拟支付、取消未支付订单、申请退款、收藏、查看推荐与通知、对已支付/完成订单发表评价。</li>
+  <li><strong>商户（MERCHANT / PROVIDER）</strong>：维护本商户所属产品、查看本商户订单与收入统计、处理用户退款申请（与管理员二选一权限逻辑）。</li>
+  <li><strong>管理员（ADMIN）</strong>：用户管理、产品审核、全量订单、审计日志、平台级统计看板、商户档案维护等。</li>
+</ul>
+
+<h2>二、认证与安全</h2>
+<p>登录、注册接口位于 <span class="path">/api/auth</span>，<strong>不经过 JWT 拦截器</strong>，无需 Token。其余 <span class="path">/api/**</span> 中，除部分公开 GET（见下文）外，通常需要合法 JWT；Token 无效或过期时返回 <strong>401</strong>。</p>
+<p><strong>公开或半公开接口（无 Token 也可访问，有 Token 则可能识别用户）：</strong></p>
+<ul>
+  <li><span class="path">GET /api/products</span>（匿名时仅返回已上架且已关联商户的产品；带 Token 时按角色过滤）。</li>
+  <li><span class="path">GET /api/recommendations</span> 及子路径（可为匿名冷启动推荐；带 Token 时个性化）。</li>
+</ul>
+<p><strong>需登录且校验 Token 的典型接口：</strong>用户资料、订单、收藏、通知、评价提交等。</p>
+
+<h2>三、模块一：认证（Auth）</h2>
+<p>控制器：<span class="path">AuthController</span>，前缀 <span class="path">/api/auth</span>。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th><th>权限</th></tr>
+  <tr>
+    <td>POST</td><td class="path">/api/auth/register</td>
+    <td>用户注册：校验用户名唯一性，密码 BCrypt 加密，可选角色 USER / PROVIDER / MERCHANT（缺省为 USER）。成功后返回 JWT（含 userId、roleType，约 24 小时有效）、userId。</td>
+    <td>公开</td>
+  </tr>
+  <tr>
+    <td>POST</td><td class="path">/api/auth/login</td>
+    <td>用户登录：校验用户名与密码。成功返回 JWT、userId、role（角色枚举名）。失败返回 401。</td>
+    <td>公开</td>
+  </tr>
+</table>
+
+<h2>四、模块二：用户（Users）</h2>
+<p>控制器：<span class="path">UserController</span>，前缀 <span class="path">/api/users</span>。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th><th>权限</th></tr>
+  <tr>
+    <td>GET</td><td class="path">/api/users</td>
+    <td>查询全部用户列表（返回用户实体列表）。</td>
+    <td>仅 ADMIN</td>
+  </tr>
+  <tr>
+    <td>POST</td><td class="path">/api/users</td>
+    <td>创建用户：请求体为 Map，可含 username、password（默认 123456）、phone、roleType、email、realName、gender、idCard、companyName、address、contactPerson 等。</td>
+    <td>仅 ADMIN</td>
+  </tr>
+  <tr>
+    <td>PUT</td><td class="path">/api/users/{id}</td>
+    <td>更新指定用户：可部分更新用户名、密码、手机、角色、各类资料字段；用户名冲突时 409。</td>
+    <td>仅 ADMIN</td>
+  </tr>
+  <tr>
+    <td>DELETE</td><td class="path">/api/users/{id}</td>
+    <td>删除用户；禁止删除当前登录管理员自身。</td>
+    <td>仅 ADMIN</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/users/me</td>
+    <td>获取当前登录用户完整信息（依赖 Token 解析出的用户）。</td>
+    <td>已登录</td>
+  </tr>
+  <tr>
+    <td>POST</td><td class="path">/api/users/updateProfile</td>
+    <td>当前用户更新个人资料：支持 avatar、email、realName、gender、idCard、companyName、address、contactPerson 等字段（按需出现）。</td>
+    <td>已登录</td>
+  </tr>
+</table>
+
+<h2>五、模块三：旅游产品（Products）</h2>
+<p>控制器：<span class="path">ProductController</span>，前缀 <span class="path">/api/products</span>。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th><th>权限 / 备注</th></tr>
+  <tr>
+    <td>GET</td><td class="path">/api/products?keyword=</td>
+    <td>产品列表：可选 keyword 按名称或分类模糊筛选。匿名仅见已上架且已绑定商户；USER 同左；商户仅见自己的商品；ADMIN 见全部（含未上架）。</td>
+    <td>可匿名（结果按规则过滤）</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/products/search</td>
+    <td>高级搜索：支持 keyword、category、minPrice、maxPrice、tag、sortBy（动态条件 + 排序）；基础结果集为已上架且关联商户；商户登录时仅保留本人商品。</td>
+    <td>可匿名 / 商户过滤</td>
+  </tr>
+  <tr>
+    <td>POST</td><td class="path">/api/products</td>
+    <td>创建产品：请求体为 ProductRequest（名称、分类、标签、价格、库存、退改规则、图片、富文本详情等）。管理员创建须指定 merchantId（且该用户须为 MERCHANT/PROVIDER）；商户创建则归属本人。新品默认待审核（PENDING）。</td>
+    <td>ADMIN / MERCHANT / PROVIDER</td>
+  </tr>
+  <tr>
+    <td>PUT</td><td class="path">/api/products/{id}</td>
+    <td>更新产品：商户仅能改自家产品；ADMIN 可改全部，且可改 merchantId、status（若传入）。</td>
+    <td>ADMIN / 所属商户</td>
+  </tr>
+  <tr>
+    <td>DELETE</td><td class="path">/api/products/{id}</td>
+    <td>删除产品。</td>
+    <td>ADMIN / 所属商户</td>
+  </tr>
+  <tr>
+    <td>PUT</td><td class="path">/api/products/{id}/audit</td>
+    <td>审核产品：查询参数 status 为 ProductStatus（如 ON_SHELF、OFF_SHELF）。通过后给商户发站内通知。</td>
+    <td>仅 ADMIN</td>
+  </tr>
+</table>
+<p class="muted">产品实体中含库存、多图、富文本行程、聚合评分 averageRating、评价条数 reviewCount 等字段（由评价模块回写）。</p>
+
+<h2>六、模块四：订单（Orders）</h2>
+<p>控制器：<span class="path">OrderController</span>，前缀 <span class="path">/api/orders</span>。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th><th>权限 / 备注</th></tr>
+  <tr>
+    <td>GET</td><td class="path">/api/orders/stats/revenue</td>
+    <td>商户端收入统计：汇总、近 7 日每日收入、各产品销售额占比等（仅统计本商户且订单状态为已支付/已完成类有效状态）。</td>
+    <td>MERCHANT / PROVIDER</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/orders</td>
+    <td>订单列表：ADMIN 全部；商户按 merchantId；普通用户仅自己的订单。</td>
+    <td>已登录</td>
+  </tr>
+  <tr>
+    <td>POST</td><td class="path">/api/orders</td>
+    <td>创建订单：请求体含 productId、quantity。校验产品存在、已上架、已关联商户、库存充足；<strong>立即扣减库存（预占）</strong>，生成 UNPAID 订单。管理员与商户账号不可下单。</td>
+    <td>仅 USER</td>
+  </tr>
+  <tr>
+    <td>PUT</td><td class="path">/api/orders/{id}/pay</td>
+    <td>模拟支付：仅订单所属 USER；仅 UNPAID；创建时间超过 15 分钟则自动取消并<strong>释放库存</strong>，返回失败；否则将状态改为 PAID（库存已在下单时扣除，此处不再扣库存）。</td>
+    <td>仅 USER</td>
+  </tr>
+  <tr>
+    <td>PUT</td><td class="path">/api/orders/{id}/cancel</td>
+    <td>用户取消：若当前为 UNPAID，则<strong>释放库存</strong>并置 CANCELLED；若为 PAID，则进入退款申请 REFUNDING；其他状态返回错误。</td>
+    <td>订单所属用户</td>
+  </tr>
+  <tr>
+    <td>PUT</td><td class="path">/api/orders/{id}/refund?approve=true|false</td>
+    <td>处理退款：订单须为 REFUNDING。同意则状态 REFUNDED 并加回商品库存、通知买家；拒绝则恢复 PAID 并通知买家。管理员或<strong>产品所属商户</strong>可操作。</td>
+    <td>ADMIN / 所属商户</td>
+  </tr>
+  <tr>
+    <td>PUT</td><td class="path">/api/orders/{id}</td>
+    <td>更新订单：主要支持 body 中 orderStatus 字段（字符串枚举）。管理员可改任意；商户仅能改归属本商户的订单；普通用户无权限。</td>
+    <td>ADMIN / 商户</td>
+  </tr>
+  <tr>
+    <td>DELETE</td><td class="path">/api/orders/{id}</td>
+    <td>删除订单记录。</td>
+    <td>仅 ADMIN</td>
+  </tr>
+</table>
+<div class="note">
+  <strong>后台定时任务：</strong>系统每分钟扫描一次「创建时间超过 15 分钟且仍为 UNPAID」的订单，自动置为 CANCELLED 并恢复库存，与前端支付倒计时一致，防止长期占库存。
+</div>
+
+<h2>七、模块五：评价（Reviews）</h2>
+<p>控制器：<span class="path">ReviewController</span>（路径分散在类上未统一前缀）。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th><th>权限 / 备注</th></tr>
+  <tr>
+    <td>POST</td><td class="path">/api/reviews</td>
+    <td>提交评价：body 含 orderId、productId、rating、comment。校验订单属于当前用户、状态为 PAID 或 COMPLETED、产品与订单一致、该订单未评价过。保存后<strong>重算该产品平均分与评价总数</strong>并写回产品表。</td>
+    <td>仅 USER</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/reviews/reviewed-order-ids</td>
+    <td>返回当前用户已评价过的 orderId 列表（用于前端隐藏「去评价」按钮）；非 USER 返回空列表。</td>
+    <td>已登录</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/products/{productId}/reviews</td>
+    <td>某产品的评价列表：按时间倒序；用户名脱敏显示（如 zhangsan → z***n）。</td>
+    <td>必须登录（未登录返回 401 提示先登录）</td>
+  </tr>
+</table>
+
+<h2>八、模块六：收藏（Favorites）</h2>
+<p>控制器：<span class="path">FavoriteController</span>，前缀 <span class="path">/api/favorites</span>。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th><th>权限</th></tr>
+  <tr>
+    <td>GET</td><td class="path">/api/favorites</td>
+    <td>当前用户收藏的产品列表（按收藏时间倒序，返回 ProductEntity 列表）。</td>
+    <td>仅 USER</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/favorites/{productId}/check</td>
+    <td>查询某产品是否已被当前用户收藏。</td>
+    <td>已登录；非 USER 返回 favorited: false</td>
+  </tr>
+  <tr>
+    <td>POST</td><td class="path">/api/favorites/{productId}</td>
+    <td>切换收藏：若已收藏则取消并返回 favorited: false；否则添加收藏并返回 favorited: true。</td>
+    <td>仅 USER</td>
+  </tr>
+</table>
+
+<h2>九、模块七：推荐（Recommendations）</h2>
+<p>控制器：<span class="path">RecommendationController</span>，前缀 <span class="path">/api/recommendations</span>。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th><th>备注</th></tr>
+  <tr>
+    <td>GET</td><td class="path">/api/recommendations</td>
+    <td>个性化推荐（与 /personalized 相同逻辑）：多标签权重打分，未登录用户按冷启动规则。</td>
+    <td>可匿名</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/recommendations/personalized</td>
+    <td>同上，显式个性化接口。</td>
+    <td>可匿名</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/recommendations/trending</td>
+    <td>全平台热门/销量类排序，用于首页「热门」区块（条数约 8）。</td>
+    <td>公开</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/recommendations/similar/{productId}</td>
+    <td>相似产品推荐：同类目 + 标签重合等，用于详情页「看了又看」（约 4 条）。</td>
+    <td>公开</td>
+  </tr>
+</table>
+
+<h2>十、模块八：通知（Notifications）</h2>
+<p>控制器：<span class="path">NotificationController</span>，前缀 <span class="path">/api/notifications</span>。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th></tr>
+  <tr>
+    <td>GET</td><td class="path">/api/notifications/unread-count</td>
+    <td>当前用户未读消息数量。</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/notifications</td>
+    <td>当前用户全部通知列表。</td>
+  </tr>
+  <tr>
+    <td>PUT</td><td class="path">/api/notifications/{id}/read</td>
+    <td>将指定通知标为已读（非本人消息则 404）。</td>
+  </tr>
+  <tr>
+    <td>PUT</td><td class="path">/api/notifications/read-all</td>
+    <td>全部标为已读，返回更新条数。</td>
+  </tr>
+</table>
+<p class="muted">以上均需登录。典型场景：产品审核结果、退款结果等由后端写入通知。</p>
+
+<h2>十一、模块九：商户档案（Merchants）</h2>
+<p>控制器：<span class="path">MerchantController</span>，前缀 <span class="path">/api/merchants</span>。注意：业务上产品归属使用 User 的 merchantId（与产品表关联），本模块为独立的商户实体表，用于管理员维护商户资料等场景。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th><th>权限</th></tr>
+  <tr>
+    <td>GET</td><td class="path">/api/merchants</td>
+    <td>ADMIN 返回全部商户；MERCHANT 仅返回与自身 ID 匹配的一条（若存在）。</td>
+    <td>ADMIN / MERCHANT</td>
+  </tr>
+  <tr>
+    <td>POST</td><td class="path">/api/merchants</td>
+    <td>创建商户档案（名称、联系人、电话、邮箱、地址、营业执照等），状态默认 ACTIVE。</td>
+    <td>仅 ADMIN</td>
+  </tr>
+  <tr>
+    <td>PUT</td><td class="path">/api/merchants/{id}</td>
+    <td>更新商户信息。</td>
+    <td>仅 ADMIN</td>
+  </tr>
+  <tr>
+    <td>DELETE</td><td class="path">/api/merchants/{id}</td>
+    <td>删除商户记录。</td>
+    <td>仅 ADMIN</td>
+  </tr>
+  <tr>
+    <td>GET</td><td class="path">/api/merchants/{id}/revenue</td>
+    <td>按商户 ID 汇总订单列表、订单数、总金额（逻辑上供该商户查看自身收入；代码中校验当前用户 ID 与商户 ID 一致）。</td>
+    <td>已登录商户本人</td>
+  </tr>
+</table>
+
+<h2>十二、模块十：审计日志（Audits）</h2>
+<p>控制器：<span class="path">AuditController</span>，前缀 <span class="path">/api/audits</span>。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th><th>权限</th></tr>
+  <tr>
+    <td>GET</td><td class="path">/api/audits?page=&amp;size=</td>
+    <td>分页查询操作审计日志（时间倒序），用于合规与运维追溯。size 限制在 1～200。</td>
+    <td>仅 ADMIN</td>
+  </tr>
+</table>
+<p class="muted">带 <span class="path">@LogAction</span> 的接口（如登录、下单、收藏等）会由切面记录到审计表。</p>
+
+<h2>十三、模块十一：统计看板（Stats）</h2>
+<p>控制器：<span class="path">StatsController</span>，前缀 <span class="path">/api/stats</span>。</p>
+<table>
+  <tr><th>方法</th><th>路径</th><th>功能说明</th><th>权限</th></tr>
+  <tr>
+    <td>GET</td><td class="path">/api/stats/dashboard</td>
+    <td>数据看板：ADMIN 返回平台级汇总；PROVIDER/MERCHANT 返回该商户维度的仪表盘数据（并附带 role 字段）。普通用户无权限。</td>
+    <td>ADMIN / 商户</td>
+  </tr>
+</table>
+
+<h2>十四、附录：订单状态与产品状态（便于对照接口）</h2>
+<ul>
+  <li><strong>订单状态（OrderStatus）</strong>：如 UNPAID（待支付）、PAID（已支付）、COMPLETED（已完成）、CANCELLED（已取消）、REFUNDING（退款中）、REFUNDED（已退款）等，具体以代码枚举为准。</li>
+  <li><strong>产品状态（ProductStatus）</strong>：如 PENDING（待审核）、ON_SHELF（上架）、OFF_SHELF（下架）等。</li>
+</ul>
+
+<p class="muted" style="margin-top:2em;">— 文档结束 —</p>
+
+</body>
+</html>

@@ -1,0 +1,113 @@
+* {
+  box-sizing: border-box;
+}
+
+/* 旅游主题：海天渐变 + 暖色点缀（覆盖 Element Plus 主色） */
+:root {
+  --tour-primary: #0d9488;
+  --tour-primary-light: #14b8a6;
+  --tour-primary-dark: #0f766e;
+  --tour-accent: #f97316;
+  --tour-accent-soft: #ffedd5;
+  --tour-surface: rgba(255, 255, 255, 0.82);
+  --tour-surface-solid: #ffffff;
+  --tour-text: #0f172a;
+  --tour-text-muted: #64748b;
+  --tour-border: rgba(14, 116, 144, 0.12);
+  --tour-radius: 14px;
+  --tour-radius-sm: 10px;
+  --tour-shadow: 0 4px 24px rgba(15, 118, 110, 0.08);
+  --tour-shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.08);
+  --el-color-primary: var(--tour-primary);
+  --el-color-primary-light-3: #5eead4;
+  --el-color-primary-light-5: #99f6e4;
+  --el-color-primary-light-7: #ccfbf1;
+  --el-color-primary-light-8: #e0fdfa;
+  --el-color-primary-light-9: #f0fdfa;
+  --el-color-primary-dark-2: #0f766e;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family:
+    'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei',
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--tour-text);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(20, 184, 166, 0.18), transparent 55%),
+    radial-gradient(900px 500px at 90% 20%, rgba(249, 115, 22, 0.1), transparent 50%),
+    radial-gradient(800px 400px at 50% 100%, rgba(59, 130, 246, 0.06), transparent 45%),
+    linear-gradient(180deg, #f0fdfa 0%, #f8fafc 40%, #f1f5f9 100%);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+/* Element Plus 卡片与按钮更柔和 */
+.el-card {
+  border-radius: var(--tour-radius) !important;
+  border: 1px solid var(--tour-border) !important;
+  box-shadow: var(--tour-shadow) !important;
+  background: var(--tour-surface-solid);
+  overflow: hidden;
+}
+
+.el-card__header {
+  border-bottom-color: rgba(14, 116, 144, 0.08) !important;
+  font-weight: 600;
+  color: var(--tour-text);
+}
+
+.el-button {
+  border-radius: var(--tour-radius-sm);
+  font-weight: 500;
+}
+
+.el-button--primary {
+  --el-button-bg-color: var(--tour-primary);
+  --el-button-border-color: var(--tour-primary);
+  --el-button-hover-bg-color: var(--tour-primary-dark);
+  --el-button-hover-border-color: var(--tour-primary-dark);
+}
+
+.el-input__wrapper {
+  border-radius: var(--tour-radius-sm) !important;
+}
+
+.el-pagination.is-background .el-pager li.is-active {
+  background-color: var(--tour-primary) !important;
+}
+
+/* 滚动条（WebKit） */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.04);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(13, 148, 136, 0.35);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(13, 148, 136, 0.55);
+}
